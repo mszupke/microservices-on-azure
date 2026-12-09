@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-09
 - **Module / patterns:** 1a. Monolithic architecture, Microservice architecture
-- **Book chapters:**
+- **Book chapters:** *Building Microservices* ch. 1, "The Monolith" to "Advantages of Monoliths" (read after the session)
 
 ## Before: my prediction
 Quiz: `PlaceOrder` runs 4 steps (check customer, reserve stock, charge payment, save order) in one DB transaction, and payment fails at step 3. What happens to the reserved stock? And with Inventory and Payments as separate services with their own databases?
@@ -30,6 +30,10 @@ Final checks (all pass, after 5 review rounds):
 | Surprise (my first PlaceOrder) | Every `POST /orders` returned 500, even for an unknown customer | `AddNpgsqlDbContext` turns on EF Core's **retrying execution strategy** by default, which refuses a user-started transaction: a retry would have to replay the *whole* transaction, not one statement. The scaffold hint didn't mention it | Wrap the transaction in `db.Database.CreateExecutionStrategy().ExecuteAsync(...)` so the whole unit is retried together |
 | Surprise (adding the execution strategy) | Build failed with a misleading `CS7036 ... required parameter 'operation' of ExecuteAsync<TState, TResult>` | Three causes together: (1) missing `using Microsoft.EntityFrameworkCore;`, since the simple `ExecuteAsync(Func<Task<T>>)` is an *extension method* in that namespace, so only the complicated interface overload was visible; (2) `BeginTransactionAsync()` without `await` (a `Task` can't be `await using`'d); (3) `await strategy.ExecuteAsync(...)` without `return`. The compiler reported only the overload error | Verified on a scratch copy that all three are needed. Lesson: when a lambda won't compile, C# often reports the *overload* problem instead of the real error inside the lambda |
 | Surprise (silencing the compiler) | To fix "not all code paths return a value" I added `return Results.InternalServerError();` after `await strategy.ExecuteAsync(...)`. It built, but **every request returned 500**, while the database was correct (order saved, total 99.98, monitor stock still 3) | The lambda's result was thrown away. The compiler was satisfied, but the meaning was wrong | `return await strategy.ExecuteAsync(...)`. Lesson: a client told "500" for an order that actually succeeded will retry, giving **duplicate orders and payments** (a preview of idempotency, module 8) |
+| Planned (break it, step 1) | Deleted all 4 `RollbackTransactionAsync` calls and the empty `catch { throw; }`. My prediction: "Yes, stays at 3" | Correct: 402 and monitor stock 3; 409 with laptop stock 2; 201 for keyboards. `await using` disposes the uncommitted transaction, and disposal **is** a rollback | 8 lines deleted, same behavior. Explicit rollbacks were redundant |
+| Planned (break it, step 2) | Removed `BeginTransactionAsync` and the commit. My prediction: "402, stock drops to 1" | Correct: 402, no order, no payment, but **monitor stock 3 → 1**. A second customer ordering 2 monitors then got **409 "Not enough stock"** although 3 monitors physically exist. The leaked reservation blocks real sales | This is the default behavior across microservices (each service commits alone). Fix there: a compensating action, coordinated by a Saga (module 11) |
+| Planned (break it, restored) | Put the transaction back as `await using var transaction` + `transaction.CommitAsync()` | All checks pass again, and a *repeated* declined monitor order now gets 402 (not 409): no leaked stock | Kept the simpler version. Line 38 still has a redundant `RollbackTransactionAsync` (harmless) |
+| My question | "my original code is not correct, instead of `db.Database.RollbackTransactionAsync()` I should use `transaction.RollbackTransactionAsync()`" | Not quite: the original was correct (the test run showed stock staying at 3). `db.Database.RollbackTransactionAsync()` rolls back the context's *current* transaction, which is the same object as `transaction`. On the variable the method is `transaction.RollbackAsync()` / `CommitAsync()`. Using the variable is clearer style, not a fix | Prefer `transaction.CommitAsync()`, and let `await using` handle rollback |
 | Code review (my first PlaceOrder) | (a) the order was `Add`ed but never saved, and `CommitTransactionAsync` doesn't call `SaveChanges`; (b) it charged and stored `unitPrice` instead of `unitPrice * Quantity`, so 2 monitors (598) would *pass* the 500 limit; (c) `OutOfStock`/`PaymentDeclined` were re-thrown, giving 500 instead of 409/402; (d) `Results.Created()` had no location or body | Found by review; (b) would have made the "declined" test pass for the wrong reason | Fixing them myself |
 
 ## My questions and confusions (raw, unedited)
@@ -53,10 +57,11 @@ Final checks (all pass, after 5 review rounds):
 Feedback from me: "you are hinting the response in the claude code app". The answers were visible just above the re-asked questions. From now on, re-tests use new scenarios instead of the same wording.
 
 ## Azure
-- **Resources created:**
-- **Approx. cost this session:**
-- **Torn down?**
+- **Resources created:** none (local only: Postgres in Docker via Aspire)
+- **Approx. cost this session:** 0
+- **Torn down?** n/a. The Postgres container is removed when the AppHost stops
 
 ## Course hooks
+- Best demo of the session: remove the transaction, decline one order, then show a *second* customer getting "out of stock" while the warehouse has 3 monitors. The leak hurts someone who did nothing wrong.
 - "Unit price vs total": a perfect small bug for showing why contracts matter. Same types, different meaning, and the compiler is happy.
 The demo that would make this click for a viewer, the misconception to address, and a one-line lesson title.

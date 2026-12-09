@@ -54,24 +54,17 @@ public static class PlaceOrder
                 db.Orders.Add(order);
 
                 await db.SaveChangesAsync();
-                await db.Database.CommitTransactionAsync();
+                await transaction.CommitAsync();
 
                 return Results.Created($"/orders/{order.Id}", order);
             }
             catch (OutOfStockException e)
             {
-                await db.Database.RollbackTransactionAsync();
                 return Results.Conflict(e.Message);
             }
             catch (PaymentDeclinedException e)
             {
-                await db.Database.RollbackTransactionAsync();
                 return Results.Problem(statusCode: StatusCodes.Status402PaymentRequired, detail: e.Message);
-            }
-            catch
-            {
-                // await db.Database.RollbackTransactionAsync();
-                throw;
             }
         });
     }
