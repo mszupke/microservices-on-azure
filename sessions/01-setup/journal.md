@@ -26,7 +26,10 @@ Tooling and guardrails, no services yet. Code tag: `module-00-end`.
 | Surprise | Every `az` command prints `SyntaxWarning: "\/" is an invalid escape sequence` | Azure CLI 2.93 bundles Python 3.14, which warns about an old string in one SDK module | Harmless. `export PYTHONWARNINGS=ignore` hides it |
 
 ## My questions and confusions (raw, unedited)
--
+- "should I read journal first to answer your questions?" No. Recap is retrieval practice, so answer from memory.
+- "which account have you used for Azure?" Whatever `az login` was already signed in as on this Mac. Claude doesn't sign in itself.
+- "have you set the spend limit on my account?" No, only a budget, which just alerts. Pay-As-You-Go has no spending limit (checked: `spendingLimit: Off`). Hard limits exist only on credit offers (Free Trial, Visual Studio, Students).
+- "I don't see any budget in the azure platform" The budget was there, but the portal's Budgets page was scoped to the billing account, not the subscription. Switching the scope to the subscription showed it.
 
 ## Aha moments
 - Azure budgets are a smoke alarm, not a circuit breaker. Cost control comes from teardown, and the alert is only the safety net.
@@ -48,4 +51,6 @@ Tooling and guardrails, no services yet. Code tag: `module-00-end`.
 ## Course hooks
 - Misconception: "a budget caps my spend". Demo: show the budget JSON, which has notifications and no actions.
 - Lesson title: "Your Azure budget won't save you: the teardown habit".
+- Portal gotcha for the course: Budgets are scoped. A budget created on a subscription is invisible when the page is scoped to the billing account. Show the scope picker on screen.
+- "Budget" vs "spending limit" are two different things in Azure. Explain this before learners create anything.
 - Setup sessions feel passive, and learners forget them. In the course, make the viewer run each guardrail command themselves.
