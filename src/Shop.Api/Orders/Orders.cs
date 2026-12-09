@@ -35,7 +35,6 @@ public static class PlaceOrder
             {
                 if (!await customers.Exists(request.CustomerId))
                 {
-                    await db.Database.RollbackTransactionAsync();
                     return Results.NotFound($"Customer {request.CustomerId} not found");
                 }
 
