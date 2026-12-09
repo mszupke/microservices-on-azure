@@ -31,6 +31,15 @@ Tooling and guardrails, no services yet. Code tag: `module-00-end`.
 ## Aha moments
 - Azure budgets are a smoke alarm, not a circuit breaker. Cost control comes from teardown, and the alert is only the safety net.
 
+## Recap (answered from memory, then corrected)
+| Question | My answer (verbatim) | Correct answer |
+|---|---|---|
+| 1. Which level is the billing boundary, and which is the "delete everything at once" boundary? | "I don't know / remember" | The **subscription** is the billing boundary (the budget lives there). The **resource group** is the lifecycle boundary: delete it and everything inside goes |
+| 2. Why does teardown filter by tag instead of by name prefix? | "I think it's not possible to filter by resource group name" | You *can* filter by name (`az group list --query "[?starts_with(name,'rg-msvc')]"`). Tags are better because (a) a tag is an explicit opt-in, while a prefix can accidentally match someone else's `rg-msvc-prod`; (b) tools like `azd` generate group names we don't fully control, but we can always tag; (c) Cost Management can group spend by tag, so the course's total cost is one filter away |
+| 3. What would be a problem if the repo held your subscription ID or email, and how did we keep them out? | "I don't know / remember" | The repo is **public**. An email invites spam and targeted phishing. A subscription ID isn't a password, but it tells an attacker exactly what to target and is personal account data. Kept out by: scripts read IDs and email from `az account show` at runtime; commits use the GitHub noreply address; `.azure/` and raw transcripts are gitignored; staged files are grepped before every commit, and gitleaks blocks secrets |
+
+**Takeaway:** 2 of 3 not retained. Session 0 went fast and I mostly watched, so less stuck. Next session starts by re-asking these 3 questions (spaced repetition).
+
 ## Azure
 - **Resources created:** budget `microservices-course` (kept on purpose), plus 2 empty demo resource groups
 - **Approx. cost this session:** 0 (budgets and empty groups are free)
@@ -39,3 +48,4 @@ Tooling and guardrails, no services yet. Code tag: `module-00-end`.
 ## Course hooks
 - Misconception: "a budget caps my spend". Demo: show the budget JSON, which has notifications and no actions.
 - Lesson title: "Your Azure budget won't save you: the teardown habit".
+- Setup sessions feel passive, and learners forget them. In the course, make the viewer run each guardrail command themselves.

@@ -20,6 +20,10 @@ Short summary and key files. Code tag: `module-NN-end`.
 ## Aha moments
 -
 
+## Recap (answered from memory, then corrected)
+| Question | My answer (verbatim) | Correct answer |
+|---|---|---|
+
 ## Azure
 - **Resources created:**
 - **Approx. cost this session:**
