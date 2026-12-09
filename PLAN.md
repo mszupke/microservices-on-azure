@@ -9,7 +9,7 @@ Companion reading: *Building Microservices* (Sam Newman). Per-module chapter poi
 - **Language:** .NET (C#). **.NET Aspire** for local orchestration, `azd` for deployment.
 - **Compute:** Azure Container Apps for modules 1–17, then a final move to AKS (module 18).
 - **Hands-on:** hybrid. Claude scaffolds the boilerplate; you write the pattern-specific code, with coaching and review.
-- **Azure:** pay-as-you-go with a small budget. A budget alert is set in session 0, there's an optional teardown after every session, and we use free or low tiers wherever they exist.
+- **Azure:** pay-as-you-go, region **Sweden Central**, budget alert of **20/month** (`scripts/create-budget.sh`). Budgets only alert and never stop anything, so every session ends with `scripts/teardown.sh`. Free or low tiers wherever they exist.
 
 ## The running example
 A small online shop with **Orders, Customers, Inventory and Payments**. Module 1 builds it as a deliberate monolith. Each later module pulls a piece out with the pattern it needs.
@@ -19,7 +19,8 @@ A small online shop with **Orders, Customers, Inventory and Payments**. Module 1
 2. Build: I scaffold, you write the core of the pattern.
 3. Deploy to Azure.
 4. Break it on purpose: kill a service, send a message twice, slow a dependency.
-5. Recap: three questions, plus notes in `notes/NN-topic.md`.
+5. Recap: three questions, recorded in `sessions/NN-topic/journal.md`.
+6. Teardown: `scripts/teardown.sh`. Every resource group we create carries the tag `project=microservices-on-azure`.
 
 ## Modules
 
