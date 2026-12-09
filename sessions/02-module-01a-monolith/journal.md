@@ -1,0 +1,62 @@
+# Session 02: Module 1a. The deliberate monolith
+
+- **Date:** 2026-12-09
+- **Module / patterns:** 1a. Monolithic architecture, Microservice architecture
+- **Book chapters:**
+
+## Before: my prediction
+Quiz: `PlaceOrder` runs 4 steps (check customer, reserve stock, charge payment, save order) in one DB transaction, and payment fails at step 3. What happens to the reserved stock? And with Inventory and Payments as separate services with their own databases?
+
+My answer: "if everything is happening within one transaction then rollback sets the stock to the original value. If inventory is separate service then without any additional steps the stock will no be rolled-back to the original value"
+
+**Actual:** correct on both. The "additional steps" are **compensating actions** (release the stock), and coordinating them is the **Saga** pattern (module 11). The monolith gets atomicity for free from the database; microservices have to rebuild it.
+
+## What we built
+A modular monolith: one .NET 10 API (Customers, Inventory, Payments, Orders modules) plus one PostgreSQL database, run together by Aspire 17. I wrote `PlaceOrder`: 4 steps in one transaction, wrapped in EF Core's execution strategy. Code tag: `module-01a-end`.
+
+Final checks (all pass, after 5 review rounds):
+| Request | Status | Database |
+|---|---|---|
+| 2 keyboards (99.98) | 201 with the order | order + payment 99.98, keyboard stock 10 → 8 |
+| 2 monitors (598 > 500 limit) | 402 "Payment of 598 declined" | rolled back: monitor stock still 3, no payment |
+| customer 99 | 404 | nothing written |
+| 5 laptops (only 2) | 409 "Not enough stock" | nothing written |
+
+## What broke
+| Planned or surprise | What happened | Why | Fix |
+|---|---|---|---|
+| Surprise (scaffolding) | `AddProject<Projects.Shop_Api>()` didn't compile: the `Projects.*` type wasn't generated, and the call is marked obsolete | Aspire 17 replaced it with `AddDotnetProject(name, path)` from `Aspire.Hosting.Dotnet` | `builder.AddDotnetProject("shop", "../Shop.Api/Shop.Api.csproj")`. Most tutorials online still show the old API |
+| Surprise (scaffolding) | Starting with `--launch-profile http` crashed: "applicationUrl must be an https address" | Aspire refuses plain HTTP unless you opt in (`ASPIRE_ALLOW_UNSECURED_TRANSPORT=true`) | Use the default HTTPS profile with the trusted dev certificate |
+| Surprise (my first PlaceOrder) | Every `POST /orders` returned 500, even for an unknown customer | `AddNpgsqlDbContext` turns on EF Core's **retrying execution strategy** by default, which refuses a user-started transaction: a retry would have to replay the *whole* transaction, not one statement. The scaffold hint didn't mention it | Wrap the transaction in `db.Database.CreateExecutionStrategy().ExecuteAsync(...)` so the whole unit is retried together |
+| Surprise (adding the execution strategy) | Build failed with a misleading `CS7036 ... required parameter 'operation' of ExecuteAsync<TState, TResult>` | Three causes together: (1) missing `using Microsoft.EntityFrameworkCore;`, since the simple `ExecuteAsync(Func<Task<T>>)` is an *extension method* in that namespace, so only the complicated interface overload was visible; (2) `BeginTransactionAsync()` without `await` (a `Task` can't be `await using`'d); (3) `await strategy.ExecuteAsync(...)` without `return`. The compiler reported only the overload error | Verified on a scratch copy that all three are needed. Lesson: when a lambda won't compile, C# often reports the *overload* problem instead of the real error inside the lambda |
+| Surprise (silencing the compiler) | To fix "not all code paths return a value" I added `return Results.InternalServerError();` after `await strategy.ExecuteAsync(...)`. It built, but **every request returned 500**, while the database was correct (order saved, total 99.98, monitor stock still 3) | The lambda's result was thrown away. The compiler was satisfied, but the meaning was wrong | `return await strategy.ExecuteAsync(...)`. Lesson: a client told "500" for an order that actually succeeded will retry, giving **duplicate orders and payments** (a preview of idempotency, module 8) |
+| Code review (my first PlaceOrder) | (a) the order was `Add`ed but never saved, and `CommitTransactionAsync` doesn't call `SaveChanges`; (b) it charged and stored `unitPrice` instead of `unitPrice * Quantity`, so 2 monitors (598) would *pass* the 500 limit; (c) `OutOfStock`/`PaymentDeclined` were re-thrown, giving 500 instead of 409/402; (d) `Results.Created()` had no location or body | Found by review; (b) would have made the "declined" test pass for the wrong reason | Fixing them myself |
+
+## My questions and confusions (raw, unedited)
+- "how Aspire works? Where physically the database is running?" The AppHost is a C# program that describes the app. When run, it starts Postgres as a Docker container inside a Linux VM on the Mac, while the shop runs as a normal .NET process directly on macOS. Aspire generates the password, injects the connection string as an env var (`ConnectionStrings__shopdb`) and removes the container on stop. No volume, so every run starts with fresh seed data.
+
+- "can we return 404 from the persistence layer?" No, and the code doesn't: `Exists` returns a `bool`, and only the HTTP endpoint (`PlaceOrder.Handle`) turns it into an HTTP status. Lower layers mustn't know HTTP, because the same logic will be called from a message handler (module 8), where there's no HTTP at all. Also: 404 is debatable for an unknown customer in `POST /orders` (the URL exists). 422 or 400 describes it better.
+
+- "ok, so Orders in this diagram is service layer?" No. Orders is a **module** (a vertical slice: one business area), not a layer. Every module has its own layers. In Orders, `PlaceOrder.Handle` currently holds both the HTTP layer and the order logic (the 4-step orchestration); that's a deliberate shortcut. We extract an `OrderService` when a second caller appears (the Service Bus handler in module 8).
+  - Clarified: I meant the *file* `Orders.cs`. It holds three things from different layers: `Order` (persistence entity), `PlaceOrderRequest` (HTTP request body) and `PlaceOrder.Handle` (HTTP endpoint plus orchestration). So it's mostly the HTTP layer. One file per module is a scaffold convenience, not a layer boundary.
+
+## Aha moments
+- I assumed `Reserve` returned the total because it takes a quantity, and didn't read the method. Inside a monolith, the compiler can't catch a wrong assumption about what a value *means*. Between services the same mistake becomes an API contract mismatch, which is what consumer-driven contract tests (module 16) exist to catch.
+
+## Recap (answered from memory, then corrected)
+| Question | My answer (verbatim) | Correct answer |
+|---|---|---|
+| *Re-asked from session 01:* billing boundary vs. lifecycle boundary | "subscription billing, resource group deletes everything" | Correct |
+| *Re-asked from session 01:* why filter by tag, not name? | "filtering by grup name can take accidentally resource group which we don't want to delete, taking it by tag gives us confidence that we delete only what we want to delete" | Correct |
+| *Re-asked from session 01:* how did we keep the subscription ID and email out of the public repo? | "Phishing and security reasons - we don't want to share my fragile data" | That's the *why*, not the *how*. How: scripts read IDs and email at runtime (`az account show`); noreply commit email; `.azure/` and transcripts gitignored; grep + gitleaks before every commit |
+
+Feedback from me: "you are hinting the response in the claude code app". The answers were visible just above the re-asked questions. From now on, re-tests use new scenarios instead of the same wording.
+
+## Azure
+- **Resources created:**
+- **Approx. cost this session:**
+- **Torn down?**
+
+## Course hooks
+- "Unit price vs total": a perfect small bug for showing why contracts matter. Same types, different meaning, and the compiler is happy.
+The demo that would make this click for a viewer, the misconception to address, and a one-line lesson title.

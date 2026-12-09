@@ -69,4 +69,4 @@ The repo is public from the first commit. The aim is to have nothing to leak in 
 ## Assumptions (to correct)
 - You're comfortable with HTTP APIs and know Docker basics.
 - The goal is understanding plus working code, not certification.
-- No fixed schedule: one module per session, and a module can span two sessions.
+- No fixed schedule. Modules are split into **submodules** (1a, 1b…) of about 30–45 minutes; one session covers one submodule. Each submodule gets its own journal and a tag `module-NNx-end`, and the last one in a module also gets `module-NN-end`.

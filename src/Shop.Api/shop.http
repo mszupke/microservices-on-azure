@@ -1,0 +1,27 @@
+# Open in VS Code (REST Client) or Rider and click "Send Request".
+# The shop always listens on https://localhost:7080 (Shop.Api launchSettings).
+@shop = https://localhost:7080
+
+GET {{shop}}/stock
+
+### Happy path: 2 keyboards = 99.98, under the card limit
+POST {{shop}}/orders
+Content-Type: application/json
+
+{ "customerId": 1, "sku": "KB-01", "quantity": 2 }
+
+### Payment declined: 2 monitors = 598, over the 500 card limit.
+### Afterwards, GET /stock: MON-27 must still be 3.
+POST {{shop}}/orders
+Content-Type: application/json
+
+{ "customerId": 1, "sku": "MON-27", "quantity": 2 }
+
+### Unknown customer
+POST {{shop}}/orders
+Content-Type: application/json
+
+{ "customerId": 99, "sku": "KB-01", "quantity": 1 }
+
+###
+GET {{shop}}/orders
