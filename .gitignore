@@ -507,3 +507,4 @@ secrets.json
 *.deployment-output.json
 # Claude Code local settings
 .claude/settings.local.json
+.azure

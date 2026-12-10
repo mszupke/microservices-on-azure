@@ -7,7 +7,7 @@ using Shop.Api.Payments;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.AddServiceDefaults();
-builder.AddNpgsqlDbContext<ShopDb>("shopdb");
+builder.AddAzureNpgsqlDbContext<ShopDb>("shopdb");
 builder.Services.AddScoped<CustomerService>();
 builder.Services.AddScoped<InventoryService>();
 builder.Services.AddScoped<PaymentService>();

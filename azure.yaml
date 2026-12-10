@@ -1,0 +1,14 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/Azure/azure-dev/main/schemas/v1.0/azure.yaml.json
+
+name: microservices
+services:  
+  app:
+    language: dotnet
+    project: ./src/Shop.AppHost/Shop.AppHost.csproj
+    host: containerapp
+hooks:
+  # azd's generated infra tags its resource group with azd-env-name only (and re-applies that on every provision),
+  # so add our teardown tag back after each provision.
+  postprovision:
+    shell: sh
+    run: az group update --name "rg-$AZURE_ENV_NAME" --set tags.project=microservices-on-azure -o none
